@@ -1,94 +1,88 @@
+<div align="center">
+
 # PixelForge
 
-> A local-first media toolkit. Compress, transform, and forge your images with ease.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-PixelForge 是一个本地优先的媒体处理工具箱，基于 React + Express + TypeScript 构建。当前提供图片压缩能力，支持大文件断点续传、5 档压缩精度、多格式输出。
+**English** · [简体中文](README.zh-CN.md)
+
+An image compression tool that can run on your own machine. Upload an image, pick one of five compression levels and an output format, compare the result side by side, and download it.
+
+**[Try it online](https://pixel-forge-phi-three.vercel.app)** · [Quick start](#quick-start) · [Documentation](#documentation)
+
+</div>
+
+The interface is in Chinese only. Button names below are shown with their Chinese originals.
+
+<img src="docs/images/overview.jpg" alt="PixelForge compression settings and side-by-side preview of an 825 KB photo compressed to 299 KB" width="580">
+
+## Where your images go
+
+- **Online version:** images are uploaded to the server. The app treats them as expired after 5 minutes, but that does not mean they are deleted: files can stay stored and reachable for much longer. Other people may be able to see them, so **do not upload private images**.
+- **Self-hosted:** images stay on the machine that runs the server and are cleaned up after 24 hours by default.
 
 ## Features
 
-- **断点续传** - 大文件分片上传，中断后可恢复，支持秒传
-- **5 档压缩** - 从轻度到极限，覆盖存档、日常、网页、移动端等场景
-- **多格式输出** - JPEG / PNG / WebP / AVIF
-- **实时预览** - 压缩前后对比，显示压缩率与尺寸变化
-- **高级自定义** - 可覆盖档位预设的 quality、宽高等参数
-- **全栈 TypeScript** - 前后端共享类型定义，接口类型安全
+| Feature | What it does |
+|---------|--------------|
+| Five levels | Light, standard, high, aggressive and extreme (轻度 / 标准 / 较强 / 强力 / 极限压缩). Aggressive and extreme also resize to 80% and 60% |
+| Output formats | JPEG, PNG, WebP, AVIF |
+| Advanced options (展开高级选项) | Override quality (1-100), width and height |
+| Comparison after compression | Original and compressed image side by side, with dimensions, file size and savings |
+| Chunked upload | Files are sent in 2 MB chunks, 3 at a time. If an upload is interrupted, select the same file again to skip the chunks still on the server |
+| Instant upload | A file that is still stored on the server is not uploaded again. On the online version, once it has expired you may need to upload it again |
 
-## Quick Start
+The same photo at two levels, showing the same area of each:
 
-推荐使用 `setup.sh` 一键管理：
+![From left to right: original photo, standard level JPEG, extreme level JPEG](docs/images/compare.jpg)
+
+Left to right: original (825 KB), standard JPEG (299 KB), extreme JPEG (33.5 KB, 921×614, scaled up for comparison). The sample photo is AI-generated; the sizes are real output from PixelForge.
+
+## Formats and limits
+
+- **Input:** JPEG, PNG, WebP, AVIF, GIF, TIFF. The interface also lists BMP, but the current version fails to process it.
+- **File size:** 50 MB per file. The online version also has 800 MB of total storage and a 10-second limit per processing request.
+- **AVIF online:** producing AVIF can exceed that 10-second limit. With the 1536×1024 sample, standard level AVIF failed with a request error while extreme level worked. Choose another format or a smaller size, or self-host.
+- **Animated images:** only the first frame is kept.
+- **Metadata:** EXIF data, including copyright fields, is not kept in the output.
+- **Output can be larger than the input.** For example, the 825 KB JPEG above became about 4 MB as a standard level PNG.
+- **PNG quality:** the quality value only matters below 50, where the output switches to a reduced color palette.
+- **Custom size:** the image is fitted inside the width and height you enter and is never enlarged. Entering either one replaces the level's own resize.
+
+## Quick start
+
+**Online:** open [pixel-forge-phi-three.vercel.app](https://pixel-forge-phi-three.vercel.app), upload an image, choose a level and format, press 开始压缩 (compress), then 下载压缩图 (download).
+
+**Self-hosted:** requires Node 24 and npm 11 or later. The commands are for macOS and Linux; Windows is untested.
+
+> [!WARNING]
+> The server has no login or authentication, and other devices on the same network may be able to reach it once it starts. Use it only on a trusted network and do not expose it to the internet.
 
 ```bash
-# 交互式菜单（选择安装/开发/构建/部署）
-./setup.sh
-
-# 或直接传参
-./setup.sh install   # 安装全部依赖（已安装则跳过）
-./setup.sh dev       # 自动安装 + 启动开发模式
-./setup.sh build     # 自动安装 + 构建生产版本
-./setup.sh serve     # 启动生产服务（无构建产物时自动先 build）
+git clone https://github.com/forsakesoul/PixelForge.git
+cd PixelForge
+./setup.sh dev       # installs dependencies if needed, then starts dev mode
 ```
 
-也可以手动操作：
+After it starts, open http://localhost:5173 in your browser.
+
+Or do the steps yourself:
 
 ```bash
-# 安装依赖
+# install dependencies
 npm run bootstrap
 
-# 开发模式（前后端同时启动）
+# development mode (frontend and backend together)
 npm start
-
-# 访问
-open http://localhost:5173
 ```
 
-## Scripts
-
-| 命令 | 说明 |
-|------|------|
-| `./setup.sh` | 交互式菜单，引导安装/开发/构建/部署 |
-| `./setup.sh dev` | 自动安装依赖 + 启动开发模式 |
-| `./setup.sh serve` | 自动构建 + 启动生产服务 |
-| `npm run bootstrap` | 安装前端和后端依赖 |
-| `npm start` | 同时启动前后端开发服务 |
-| `npm run client:dev` | 仅启动前端 (Vite :5173) |
-| `npm run server:dev` | 仅启动后端 (Express :3001) |
-| `npm run build` | 构建前端 + 编译后端 |
-| `npm run serve` | 启动生产模式 (单端口 :3001) |
-
-## Tech Stack
-
-| 层级 | 技术 |
-|------|------|
-| Frontend | React 18 + Vite + TypeScript |
-| Backend | Express + sharp + multer |
-| Shared | TypeScript types (`shared/types.ts`) |
-
-## Project Structure
-
-```
-PixelForge/
-├── shared/types.ts          # 前后端共享类型与压缩预设
-├── client/src/              # React 前端
-│   ├── components/          # UploadArea, CompressOptions, ImagePreview, Toast
-│   ├── hooks/               # useToast
-│   └── utils/               # chunkedUpload, hashWorker (Web Worker)
-├── server/src/              # Express 后端
-│   ├── routes/              # upload (分片上传), compress (压缩/预览/下载)
-│   ├── services/            # chunkService (分片管理), compressService (压缩)
-│   └── middleware/          # errorHandler
-└── docs/                    # 技术文档
-    └── technical.md
-```
+Production mode and all other commands are in the [development guide](docs/development.md).
 
 ## Documentation
 
-详细技术文档见 [docs/technical.md](docs/technical.md)，包含：
-
-- API 接口定义（请求/响应/示例）
-- 共享类型定义
-- 压缩档位参数对照表
-- 断点续传方案设计
-- 踩坑点与解决方案
+- [Development guide](docs/development.md): commands, scripts, project structure
+- [Technical notes](docs/technical.md) (Chinese): tech stack, API, shared types, compression levels, resumable upload design, pitfalls
+- [Vercel deployment notes](docs/vercel-deploy.md) (Chinese)
 
 ## License
 
