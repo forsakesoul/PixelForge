@@ -2,8 +2,9 @@ name: cleanup-expired-blobs
 
 on:
   schedule:
-    # 每 5 分钟触发一次（GitHub Actions 实际有 ~3-15min 漂移，结合后端惰性清理兜底）
-    - cron: '*/5 * * * *'
+    # 每小时一次（避开整点），结合后端惰性清理。
+    # 即使本任务被停用，新写入的 Blob 也带自动过期兜底（最短 1 天）。
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 jobs:

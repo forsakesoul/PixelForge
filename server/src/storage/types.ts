@@ -46,6 +46,6 @@ export const STORAGE_KEYS = {
   chunk: (hash: string, index: number) => `chunks/${hash}/${index}`,
   originalPrefix: (hash: string) => `uploads/${hash}_`,
   original: (hash: string, filename: string) => `uploads/${hash}_${filename}`,
-  compressedPrefix: (id: string) => `compressed/${id}`,
+  compressedPrefix: (id: string) => `compressed/${id}.`,
   compressed: (id: string, ext: string) => `compressed/${id}.${ext}`,
 };

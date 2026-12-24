@@ -8,7 +8,7 @@
 | 维度 | 改造前 | 改造后 |
 |------|-------|-------|
 | 存储 | 本地 fs（`uploads/` `chunks/` `compressed/`） | 抽象 `StorageAdapter`：`FsStorage`（本地） / `BlobStorage`（Vercel） |
-| TTL | 24h，定时器扫描 | fs 仍 24h；Blob 5 分钟，三道清理 |
+| TTL | 24h，定时器扫描 | fs 仍 24h；Blob 5 分钟，读时惰性 + 定时清理，另有自动过期兜底 |
 | 合并锁 | 内存 `Set` | 删除，改为幂等合并（同 hash 文件已存在则秒传） |
 | 合并方式 | 流式 pipe 到磁盘 | 内存 Buffer concat，再写 Blob/fs |
 | 压缩输入 | `sharp(filePath)` | `sharp(buffer)` |
@@ -16,7 +16,7 @@
 | 预览/下载 URL | 本地路由 `/api/preview/:id` | fs 同上；Blob 直接返回公网 URL，省一次函数调用 |
 | 部署入口 | `node dist/.../index.js` | Express 仍由 `index.ts` 启动；Vercel 通过 `api/index.ts` 直接导出 handler |
 | 配额 | 无 | `/api/quota` + 上传前预检 + 服务端 507 兜底 |
-| 清理 | `setInterval`（仅本地） | 本地保留；Blob 由 GitHub Actions 每 5 分钟打 `/api/admin/cleanup`，配合读时惰性删除 |
+| 清理 | `setInterval`（仅本地） | 本地保留；Blob 由 GitHub Actions 每小时清理一次，配合读时惰性删除和 Blob 自动过期 |
 
 ## 二、目录结构变化
 
@@ -26,7 +26,7 @@
 api/index.ts                      # Vercel Function 入口（直接调用 Express app）
 vercel.json                       # 路由 / 函数 / 构建配置
 .env.example                      # 环境变量示例
-.github/workflows/cleanup.yml     # GitHub Actions 定时器（5min）
+.github/workflows/cleanup.yml     # GitHub Actions 定时器（每小时）
 scripts/
   cleanup-local.mjs               # 本地清理 uploads/chunks/compressed
   quota-check.mjs                 # 查询 fs / blob 用量
@@ -129,7 +129,8 @@ compressed/{id}.{ext}__exp1734567890123
 |------|------|------|
 | 写入时 | `put()` 设 `expiresAt = now + TTL`；blob 同时设 `cacheControlMaxAge = TTL/1000`（最小 60s） |
 | 读时惰性 | `/api/preview/:id` `/api/download/:id` `/api/compress` 命中过期 → `storage.delete(key)` + 返回 410 |
-| 定时清理 | GitHub Actions `*/5 * * * *` POST `/api/admin/cleanup`（带 `Authorization: Bearer $CLEANUP_SECRET`） |
+| 定时清理 | GitHub Actions `17 * * * *` 执行 `blob:clear:expired`；未配置 Blob token 时改为 POST `/api/admin/cleanup`（带 `Authorization: Bearer $CLEANUP_SECRET`） |
+| 自动过期 | Blob 写入带 `ttlDays`（由 TTL 按天向上取整） | 兜底：到期由 Vercel 删除，最短 1 天，每天 UTC 零点处理，实际可能保留约 3 天；每次写入多计一次高级操作 |
 | 本地 fs | `index.ts` 内 `setInterval`，间隔 = `min(1h, max(1min, TTL/2))` |
 
 `/api/admin/cleanup` 响应：
@@ -243,10 +244,10 @@ npm run blob:clear:expired # 仅清理过期 Blob
 |------|------|
 | sharp 冷启动慢 | 接受；可后续改 Vercel 预编译 layer |
 | 大图压缩可能 >10s 超时 | `vercel.json` `maxDuration=10`；超时由前端 504 提示 |
-| `list()` 开销随 Blob 数量增长 | 用量统计缓存 30s；`sweepExpired()` 每 5 分钟才跑一次 |
+| `list()` 开销随 Blob 数量增长 | 用量统计缓存 30s；`sweepExpired()` 每小时才跑一次 |
 | GitHub Actions Cron 实际有 ~3-15min 漂移 | 读时惰性清理兜底，确保 410 始终正确 |
 | 同 hash 并发合并重复工作 | 幂等 — 多做一次只是浪费带宽，结果一致 |
-| Blob 公网 URL 没有 Referer 防护 | URL 含随机段，且 5 分钟即过期，足以应对临时分享场景 |
+| Blob 公网 URL 没有 Referer 防护 | URL 不含随机段，拿到链接即可访问；5 分钟后应用视为过期，但直链在文件被删除前仍有效，定时清理停用时要等自动过期（最短 1 天）。不要上传私密图片 |
 
 ## 十二、首次部署 checklist
 
@@ -257,7 +258,7 @@ npm run blob:clear:expired # 仅清理过期 Blob
 4. 首次部署：`npm run deploy:preview` → 验证 → `npm run deploy`
 5. GitHub 仓库 → Settings → Secrets → 新增 `CLEANUP_ENDPOINT` 和 `CLEANUP_SECRET`
 6. 验证 `https://your-app.vercel.app/api/quota` 正常返回
-7. 上传一张图片，等 5 分钟后访问 download URL 应返回 410
+7. 上传并压缩一张图片，5 分钟后访问应用接口 `/api/download/<compressedFileId>` 应返回 410（文件已被定时清理删除时为 404）；Blob 直链在文件被删除前仍有效
 8. 手动触发一次清理：
    ```bash
    curl -X POST https://your-app.vercel.app/api/admin/cleanup \

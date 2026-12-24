@@ -206,7 +206,7 @@ export interface UploadProgress {
 
 ```json
 {
-  "fileId": "a1b2c3d4",
+  "fileId": "d41d8cd98f00b204e9800998ecf8427e",
   "level": "standard",
   "format": "webp"
 }
@@ -214,7 +214,7 @@ export interface UploadProgress {
 
 ```json
 {
-  "fileId": "a1b2c3d4",
+  "fileId": "d41d8cd98f00b204e9800998ecf8427e",
   "level": "high",
   "format": "jpeg",
   "quality": 55,
@@ -229,7 +229,7 @@ export interface UploadProgress {
   "code": 0,
   "message": "ok",
   "data": {
-    "compressedFileId": "a1b2c3d4_compressed",
+    "compressedFileId": "d41d8cd98f00b204e9800998ecf8427e_standard_1734567890123",
     "originalSize": 8388608,
     "compressedSize": 2621440,
     "ratio": 0.31,
@@ -237,8 +237,8 @@ export interface UploadProgress {
     "height": 3000,
     "format": "webp",
     "level": "standard",
-    "previewUrl": "/api/preview/a1b2c3d4_compressed",
-    "downloadUrl": "/api/download/a1b2c3d4_compressed"
+    "previewUrl": "/api/preview/d41d8cd98f00b204e9800998ecf8427e_standard_1734567890123",
+    "downloadUrl": "/api/download/d41d8cd98f00b204e9800998ecf8427e_standard_1734567890123"
   }
 }
 ```
