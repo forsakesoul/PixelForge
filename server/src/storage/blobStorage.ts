@@ -10,6 +10,7 @@ import {
   FIVE_MINUTES_MS,
   FREE_TIER_LIMIT_BYTES,
   MAX_FILE_SIZE,
+  ONE_DAY_MS,
   isExpired,
 } from '../utils/ttl.js';
 
@@ -69,6 +70,8 @@ export class BlobStorage implements StorageAdapter {
       contentType: opts.contentType,
       addRandomSuffix: false,
       cacheControlMaxAge: ttl > 0 ? Math.max(60, Math.floor(ttl / 1000)) : undefined,
+      // Vercel 自动删除作兜底（最短 1 天）；应用内过期仍按 expiresAt 判断
+      ttlDays: ttl > 0 ? Math.min(730, Math.max(1, Math.ceil(ttl / ONE_DAY_MS))) : undefined,
       ...this.tokenOpt,
     });
 
@@ -93,7 +96,8 @@ export class BlobStorage implements StorageAdapter {
 
   async head(key: string): Promise<StorageObject | null> {
     const matches = await this.list(key);
-    return matches.find((m) => m.key === key) ?? null;
+    const exact = matches.filter((m) => m.key === key);
+    return exact.sort((a, b) => b.uploadedAt - a.uploadedAt)[0] ?? null;
   }
 
   async list(prefix: string): Promise<StorageObject[]> {

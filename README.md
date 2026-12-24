@@ -29,8 +29,8 @@ The interface is in Chinese only. Button names below are shown with their Chines
 | Output formats | JPEG, PNG, WebP, AVIF |
 | Advanced options (展开高级选项) | Override quality (1-100), width and height |
 | Comparison after compression | Original and compressed image side by side, with dimensions, file size and savings |
-| Chunked upload | Files are sent in 2 MB chunks, 3 at a time. If an upload is interrupted, select the same file again to skip the chunks still on the server |
-| Instant upload | A file that is still stored on the server is not uploaded again. On the online version, once it has expired you may need to upload it again |
+| Chunked upload | Files are sent in 2 MB chunks, 3 at a time. If an upload is interrupted, select the same file again to skip the unexpired chunks still on the server |
+| Instant upload | A file that is still on the server and has not expired is not uploaded again. Once it has expired it is uploaded again |
 
 The same photo at two levels, showing the same area of each:
 

@@ -13,9 +13,12 @@ import {
   findExistingOriginal,
   mergeChunks,
   putChunk,
+  HashMismatchError,
 } from '../services/chunkService.js';
 import { createStorage } from '../storage/index.js';
 import { invalidateQuotaCache } from './quota.js';
+import { isExpired } from '../utils/ttl.js';
+import { MAX_CHUNKS, isHash, parseInteger, storageFilename } from '../utils/validate.js';
 
 export const uploadRouter = Router();
 
@@ -27,13 +30,13 @@ const upload = multer({
 
 // GET /api/upload/status
 uploadRouter.get('/status', async (req, res, next) => {
-  const hash = req.query.hash as string;
-  const totalChunks = parseInt(req.query.totalChunks as string, 10);
+  const hash = req.query.hash;
+  const totalChunks = parseInteger(req.query.totalChunks, 1, MAX_CHUNKS);
 
-  if (!hash || isNaN(totalChunks)) {
+  if (!isHash(hash) || totalChunks === null) {
     res.status(400).json({
       code: 400,
-      message: 'Missing hash or totalChunks',
+      message: 'Missing or invalid hash or totalChunks',
       data: null,
     } satisfies ApiResponse<null>);
     return;
@@ -42,7 +45,8 @@ uploadRouter.get('/status', async (req, res, next) => {
   try {
     const storage = createStorage();
     const existing = await findExistingOriginal({ storage }, hash);
-    if (existing) {
+    // 过期原图不算已上传；这里只忽略，删除同键会误删并发刚传的新文件
+    if (existing && !isExpired(existing, Date.now())) {
       res.json({
         code: 0,
         message: 'ok',
@@ -67,13 +71,13 @@ uploadRouter.get('/status', async (req, res, next) => {
 
 // POST /api/upload/chunk
 uploadRouter.post('/chunk', upload.single('chunk'), async (req, res, next) => {
-  const hash = req.body.hash as string;
-  const index = parseInt(req.body.index, 10);
+  const hash = req.body.hash;
+  const index = parseInteger(req.body.index, 0, MAX_CHUNKS - 1);
 
-  if (!hash || isNaN(index) || !req.file) {
+  if (!isHash(hash) || index === null || !req.file) {
     res.status(400).json({
       code: 400,
-      message: 'Missing hash, index, or chunk file',
+      message: 'Missing or invalid hash, index, or chunk file',
       data: null,
     } satisfies ApiResponse<null>);
     return;
@@ -95,12 +99,15 @@ uploadRouter.post('/chunk', upload.single('chunk'), async (req, res, next) => {
 // POST /api/upload/merge
 uploadRouter.post('/merge', async (req, res, next) => {
   const body = req.body as MergeChunksRequest;
-  const { hash, filename, totalChunks, fileSize, mimeType } = body;
+  const { hash, filename, mimeType } = body;
+  const storedName = storageFilename(filename);
+  const totalChunks = parseInteger(body.totalChunks, 1, MAX_CHUNKS);
+  const fileSize = parseInteger(body.fileSize, 1, Number.MAX_SAFE_INTEGER);
 
-  if (!hash || !filename || !totalChunks || !fileSize) {
+  if (!isHash(hash) || storedName === null || totalChunks === null || fileSize === null) {
     res.status(400).json({
       code: 400,
-      message: 'Missing required fields',
+      message: 'Missing or invalid fields',
       data: null,
     } satisfies ApiResponse<null>);
     return;
@@ -132,7 +139,7 @@ uploadRouter.post('/merge', async (req, res, next) => {
 
     // 秒传：原图已存在
     const existing = await findExistingOriginal({ storage }, hash);
-    if (existing) {
+    if (existing && !isExpired(existing, Date.now())) {
       const buf = await storage.get(existing.key);
       const meta = await sharp(buf).metadata();
       res.json({
@@ -154,7 +161,7 @@ uploadRouter.post('/merge', async (req, res, next) => {
     const merged = await mergeChunks(
       { storage },
       hash,
-      filename,
+      storedName,
       totalChunks,
       fileSize,
       mimeType
@@ -176,6 +183,14 @@ uploadRouter.post('/merge', async (req, res, next) => {
       },
     } satisfies ApiResponse<MergeChunksResponse>);
   } catch (err) {
+    if (err instanceof HashMismatchError) {
+      res.status(400).json({
+        code: 400,
+        message: err.message,
+        data: null,
+      } satisfies ApiResponse<null>);
+      return;
+    }
     next(err);
   }
 });

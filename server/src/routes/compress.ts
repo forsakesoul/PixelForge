@@ -5,11 +5,11 @@ import type {
   CompressRequest,
   CompressResponse,
 } from '../../../shared/types.js';
-import { COMPRESS_LEVEL_PRESETS } from '../../../shared/types.js';
 import { compressImage } from '../services/compressService.js';
 import { findExistingOriginal } from '../services/chunkService.js';
 import { createStorage, STORAGE_KEYS } from '../storage/index.js';
 import { isExpired } from '../utils/ttl.js';
+import { isCompressedId, isFormat, isHash, isLevel } from '../utils/validate.js';
 
 export const compressRouter = Router();
 
@@ -18,19 +18,10 @@ compressRouter.post('/compress', async (req, res, next) => {
   const body = req.body as CompressRequest;
   const { fileId, level, format } = body;
 
-  if (!fileId || !level || !format) {
+  if (!isHash(fileId) || !isLevel(level) || !isFormat(format)) {
     res.status(400).json({
       code: 400,
-      message: 'Missing fileId, level, or format',
-      data: null,
-    } satisfies ApiResponse<null>);
-    return;
-  }
-
-  if (!COMPRESS_LEVEL_PRESETS[level]) {
-    res.status(400).json({
-      code: 400,
-      message: `Invalid level: ${level}`,
+      message: 'Missing or invalid fileId, level, or format',
       data: null,
     } satisfies ApiResponse<null>);
     return;
@@ -96,13 +87,21 @@ async function serveFile(
   asDownload: boolean,
   next: import('express').NextFunction
 ) {
+  const original = type === 'original';
+  if (original ? !isHash(fileId) : !isCompressedId(fileId)) {
+    res.status(400).json({ code: 400, message: 'Invalid fileId', data: null });
+    return;
+  }
+
   try {
     const storage = createStorage();
-    const prefix =
-      type === 'original'
-        ? STORAGE_KEYS.originalPrefix(fileId)
-        : STORAGE_KEYS.compressedPrefix(fileId);
-    const matches = await storage.list(prefix);
+    const prefix = original
+      ? STORAGE_KEYS.originalPrefix(fileId)
+      : STORAGE_KEYS.compressedPrefix(fileId);
+    // 压缩结果只认完整键，不取同前缀的其他文件
+    const matches = (await storage.list(prefix)).filter(
+      (m) => original || ['jpg', 'png', 'webp', 'avif'].some((ext) => m.key === STORAGE_KEYS.compressed(fileId, ext))
+    );
     if (matches.length === 0) {
       res.status(404).json({ code: 404, message: 'File not found', data: null });
       return;

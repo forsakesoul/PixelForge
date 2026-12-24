@@ -14,6 +14,8 @@ import {
   isExpired,
 } from '../utils/ttl.js';
 
+const DATA_DIRS = ['uploads', 'chunks', 'compressed'];
+
 interface FsStorageOptions {
   rootDir: string;
   ttlMs?: number;
@@ -32,8 +34,13 @@ export class FsStorage implements StorageAdapter {
     this.defaultTtlMs = opts.ttlMs ?? ONE_DAY_MS;
   }
 
+  // 兜底：单键操作和 list 只能落在三个数据目录内
   private toAbs(key: string): string {
-    return path.join(this.rootDir, key);
+    const root = path.resolve(this.rootDir);
+    const abs = path.resolve(root, key);
+    const [top, ...rest] = path.relative(root, abs).split(path.sep);
+    if (!DATA_DIRS.includes(top) || rest.length === 0) throw new Error('Invalid storage key');
+    return abs;
   }
 
   private ensureDir(filePath: string) {
@@ -112,7 +119,7 @@ export class FsStorage implements StorageAdapter {
 
   async usedBytes(): Promise<number> {
     let total = 0;
-    for (const top of ['uploads', 'chunks', 'compressed']) {
+    for (const top of DATA_DIRS) {
       const dir = path.join(this.rootDir, top);
       if (!fs.existsSync(dir)) continue;
       const stack = [dir];
@@ -130,7 +137,7 @@ export class FsStorage implements StorageAdapter {
 
   async sweepExpired(now: number): Promise<number> {
     let deleted = 0;
-    for (const top of ['uploads', 'chunks', 'compressed']) {
+    for (const top of DATA_DIRS) {
       const dir = path.join(this.rootDir, top);
       if (!fs.existsSync(dir)) continue;
       const stack: string[] = [dir];
